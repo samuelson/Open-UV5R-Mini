@@ -62,6 +62,9 @@ Features are switched in `features.mk` (CHIRP, the start-up screen test, saving,
 egzumer's UV-K5 firmware. One build without editing it: `make ENABLE_CHIRP=0 TOOLCHAIN=...`. Changing a switch
 rebuilds everything that uses it. The full how-to for people: [docs/BUILDING.md](docs/BUILDING.md).
 
+No Python/Node/gcc to hand? The PC side (tools, tests, building — not flashing) runs in a container:
+[docs/CONTAINER.md](docs/CONTAINER.md), `container/Dockerfile`.
+
 For NRFB: `tools/disasm.py build/stock-nrfb/unpacked/app.bin … -o build/nrfb/app.dis --xrefs build/nrfb/xrefs.txt`,
 then `tools/lift/lift.py --variant nrfb`.
 

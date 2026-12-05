@@ -1,0 +1,9 @@
+# Never in the image: Baofeng's files, anything built, and the git history (the image holds tools only; your clone is
+# mounted at /w). The Dockerfile has no COPY, so this is belt and braces: docs/CONTAINER.md.
+.git
+firmware
+build
+.claude
+**/__pycache__
+**/*.pyc
+*.ufw

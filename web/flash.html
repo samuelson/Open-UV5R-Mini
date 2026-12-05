@@ -182,6 +182,21 @@
         <li>Switch the radio off. Hold <b>PTT-A</b> and <kbd>=</kbd>, switch it on, and let go at <span class="lcd sm">UPDATE...</span></li>
         <li>Press <b>Flash</b> and pick the cable's port.</li>
       </ol>
+      <div class="ver-row">
+        <label for="loader-baud">Loader speed</label>
+        <select id="loader-baud" autocomplete="off">
+          <option value="9600">9600 - slowest, safest</option>
+          <option value="19200" selected>19200 - worked every time on a radio</option>
+          <option value="38400">38400 - the loader gave up at this on one cable</option>
+          <option value="57600">57600</option>
+          <option value="115200">115200 - reached 99 % once</option>
+        </select>
+      </div>
+      <p class="small">The radio reads the image at 9600 and then the update loader writes the flash at this speed, which is
+        the part that takes the time (about 4 minutes at 19200, twice as long at 9600). If an update stops part-way, pick a
+        lower one; a resumed update goes at 9600 whatever this says.</p>
+      <label class="ack"><input type="checkbox" id="app-baud" autocomplete="off"> Use that speed for the radio's own
+        first stage too, so it reads the image faster (about 12 s at 19200 instead of 24 at 9600).</label>
       <div id="rescue" class="rescue" hidden>
         <p id="rescue-text"></p>
         <label class="ack"><input type="checkbox" id="confirm" autocomplete="off"> I can open the case and recover this radio through

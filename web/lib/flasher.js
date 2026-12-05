@@ -23,7 +23,22 @@ export const RESULT_TEXT = {
   0x90: 'The image runs past the area the radio can install. Nothing was erased.',
 };
 export const RECOVER = 'The update did not finish. Leave the cable in, switch the radio off and on with NO keys held ' +
-  '(the screen stays dark), then press Flash again with the same files: the loader continues.';
+  '(the screen stays dark), then press Flash again with the same files: the loader continues. If it stops again, pick ' +
+  'a lower Loader speed above.';
+export const NO_PING_ANSWER = 'No radio in update mode answered. Nothing was sent that the radio acted on. If an earlier ' +
+  'attempt was cut off, the radio may still be waiting at the speed it was given (its update mode keeps it): switch it ' +
+  'off, then on again holding PTT-A and = — that puts it back to 9600 — and press Flash again.';
+// The radio came back by itself with nothing written: the loader refused the file (its own layout or version check) or
+// never started. This is the other-kind case, so the advice is to check what the radio says, not to resume.
+export const NOTHING_WRITTEN = 'The radio restarted without writing anything: the loader refused the file, or never ran. ' +
+  'The flash was not touched, so the radio starts as before. Check that it is the kind you picked in step 1: switch it ' +
+  'off, hold 8 and switch it on, and see whether it says 5RMINI NRF or 5RMINI NRFB; then load that kind\'s stock file ' +
+  '(V0.27 for NRF, V0.04 for NRFB). If it is the right kind, its stock firmware is another version than the file\'s.';
+// The radio's own update mode read the image and then stopped, before its loader took over: the flash was not written.
+export const APP_STAGE_STOPPED = 'The radio\'s own stage fetched the image and then stopped before its loader took over, so ' +
+  'nothing was written and your firmware is unchanged. If it restarted by itself, its update mode gave up while storing ' +
+  'the loader (about 16 KB of flash work) — charge the battery fully and try again. If the screen instead stays dark ' +
+  'when you switch it on with NO keys held, the loader is stored and waiting: press Flash again and it continues.';
 
 const now = () => (globalThis.performance ? performance.now() : Date.now()) / 1000;
 const sleep = s => new Promise(r => setTimeout(r, s * 1000));
@@ -63,9 +78,13 @@ export class FrameParser {
   }
 }
 
-// opts: {loaderBaud (38400), replyDelay (s, 0.01), progress(p), log(s), cancelled(), trace(line)}
+// opts: {loaderBaud (19200), appBaud (9600), replyDelay (s, 0.01), progress(p), log(s), cancelled(), trace(line)}
 export async function flashRadio(link, image, opts = {}) {
-  let LOADER_BAUD = opts.loaderBaud ?? 38400;
+  let LOADER_BAUD = opts.loaderBaud ?? 19200;
+  // The rate for the radio's own app stage (it reads the image there). 9600 is what it starts on; 19200 halves the time
+  // the radio spends fetching (about 24 s -> 12 s). It is the radio's own rate command (cmd 1), the same one that starts
+  // the loader download, and it takes TWO frames: a different rate is only set and echoed, the current one starts the read.
+  const APP_RATE = opts.appBaud ?? APP_BAUD;
   const REPLY_DELAY = opts.replyDelay ?? 0.01;
   const log = opts.log || (() => {}), progress = opts.progress || (() => {});
   const t0 = now();
@@ -109,23 +128,38 @@ export async function flashRadio(link, image, opts = {}) {
   } else {
     log('Pinging the radio (hold PTT-A and = while switching on, release at UPDATE...)');
     phase = 'ping';
+    // The radio's own stage KEEPS the rate it was given, even after an attempt was cut off: a radio left at 19200
+    // hears nothing at 9600 and never answers (2026-12-05). So ping at every rate the page offers, and remember the
+    // one it answered at — that is its current rate.
+    const rates = [APP_BAUD, 19200, 38400, 57600, 115200].filter((x, i, a) => a.indexOf(x) === i);
     end = now() + T_PING_TOTAL;
     while (phase === 'ping') {
-      if (now() > end) return [false, 'No radio in update mode answered. Nothing was sent that the radio acted on.'];
-      await send(CMD_PING);
-      const t = now() + T_PING;
-      while (now() < t) {
-        if ((await frames(0.1)).some(([c, d]) => c === CMD_BAUD && !d.length)) { phase = 'app'; break; }
+      if (now() > end) return [false, NO_PING_ANSWER];
+      for (const r of rates) {
+        if (r !== rate) { await link.setBaud(r); rate = r; pending = []; }
+        await send(CMD_PING);
+        const t = now() + T_PING;
+        while (now() < t) {
+          if ((await frames(0.1)).some(([c, d]) => c === CMD_BAUD && !d.length)) { phase = 'app'; break; }
+        }
+        if (phase !== 'ping') break;
       }
     }
     const settle = now() + T_SETTLE;
     while (now() < settle) await frames(0.05);
-    log('Radio in update mode answered. App stage at 9600 (the radio is not changed yet).');
-    await send(CMD_BAUD, le32(APP_BAUD));
+    log(`Radio in update mode answered at ${rate}.`);
+    if (APP_RATE === rate) {
+      await send(CMD_BAUD, le32(rate));            // the current rate: this starts the radio's stage
+    } else {
+      log(`Asking the radio for ${APP_RATE} for its own stage (9600 is where its reads time out).`);
+      await send(CMD_BAUD, le32(APP_RATE));        // a different rate is only set and echoed (update.h)...
+      await link.setBaud(APP_RATE); rate = APP_RATE; pending = [];
+      await send(CMD_BAUD, le32(APP_RATE));        // ...and the current rate starts it
+    }
   }
 
   let last = now(), switchedAt = null, fallbacks = 0;
-  const blocks = new Map(); let asked = null, quietLogged = false, lastReq = null;
+  const blocks = new Map(); let asked = null, quietLogged = false, lastReq = null, lastAsk = null;
   for (;;) {
     const got = pending.length ? pending : await frames(0.25);
     pending = [];
@@ -140,6 +174,13 @@ export async function flashRadio(link, image, opts = {}) {
         await link.setBaud(APP_BAUD); rate = APP_BAUD; switchedAt = null;
       }
       if (now() - last > T_IDLE || (link.radioOff && link.radioOff())) {
+        // the radio's own update mode went quiet: it never handed over to the loader
+        if (phase === 'app') {
+          if (lastAsk) log(`  its last read was 0x${lastAsk[0].toString(16)}+${lastAsk[1]} (the loader ends at 0x7EF40)`);
+          return [false, APP_STAGE_STOPPED];
+        }
+        // nothing written yet (no CMD_LENGTH): the loader refused the file or never started, and the radio restarted
+        if (phase === 'loader' && !areaLen) return [false, NOTHING_WRITTEN];
         return [false, touched ? 'The radio stopped talking. ' + RECOVER : 'The radio stopped talking.'];
       }
       continue;
@@ -153,13 +194,18 @@ export async function flashRadio(link, image, opts = {}) {
           log(`Hand-over: the radio reset into the loader. Switching to ${LOADER_BAUD}.`);
           phase = 'loader'; touched = true;
           await send(CMD_BAUD, le32(LOADER_BAUD));
-          await link.setBaud(LOADER_BAUD); rate = LOADER_BAUD; switchedAt = now();
+          // Reloading the port loses whatever the loader says meanwhile (Web Serial has to close and reopen it to change
+          // the rate), so only do it when the rate really changes: with app and loader at the same rate the loader's
+          // first hello was being thrown away (2026-12-05, a radio stuck at exactly this point).
+          if (rate !== LOADER_BAUD) { await link.setBaud(LOADER_BAUD); rate = LOADER_BAUD; }
+          switchedAt = now();
         } else if (phase === 'loader') {
           await send(CMD_BAUD, le32(LOADER_BAUD));
           if (rate !== LOADER_BAUD) { await link.setBaud(LOADER_BAUD); rate = LOADER_BAUD; switchedAt = now(); }
         }
       } else if (cmd === CMD_DATA && d.length >= 8) {
         const off = u32(d, 0), n = u32(d, 4);
+        lastAsk = [off, n];
         const t = now();
         if (lastReq && lastReq[0] === off && lastReq[1] === n && t - lastReq[2] < DUP_WINDOW) {
           tr('note', `duplicate request 0x${off.toString(16)}+${n} not answered`); continue;
@@ -198,7 +244,12 @@ export async function flashRadio(link, image, opts = {}) {
         progress(result === 0 ? 1 : 0);
         return [result === 0, txt];
       } else if (cmd === 0x7F && d.length >= 36) {
-        log('  radio debug frame: ' + hexs(d.subarray(0, 36)));
+        // our update mode's debug frame (src/update/update_radio.c): UART stats, step, offset|retries, received, sent,
+        // dropped, counter, then the last bytes it heard. In words, as the CLI prints it.
+        const v = [0, 1, 2, 3, 4, 5, 6].map(k => u32(d, 4 * k));
+        log(`  radio: step ${v[1]}, last asked 0x${(v[2] & 0xFFFFFF).toString(16)} (retries ${v[2] >>> 24}), ` +
+            `received ${v[3]} bytes, sent ${v[4]} frames, dropped ${v[5]}, ` +
+            `collects flag/backstop ${v[0] >>> 16}/${v[0] & 0xFFFF}, last in: ${hexs(d.subarray(28, 36))}`);
       } else {
         log(`  (frame cmd ${cmd} ignored)`);
       }
@@ -237,8 +288,13 @@ export class WebSerialLink {
   }
   async write(b) {
     await this.writer.write(b);
-    // the adapter still sends after the write returns: 10 bits a byte, plus a margin
-    this.idleAt = now() + b.length * 10 / this.baud + 0.04;
+    // Writer.write() resolves when the data is queued, not when the adapter has sent it: the browser can still be
+    // sending while the radio's time-out runs out, so it re-asks (the extra requests a page session showed on the
+    // cable's LEDs, 2026-12-05 — the CLI, which flushes, did not). Wait for the last byte, as pyserial's flush() does:
+    // 10 bits a byte. It costs nothing — the radio is sending its next request during that time anyway.
+    const send = b.length * 10 / this.baud;
+    this.idleAt = now() + send + 0.04;
+    await sleep(send);
   }
   async closePort() {
     try { await this.reader.cancel(); } catch { /* */ }

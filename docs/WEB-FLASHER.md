@@ -29,6 +29,11 @@ the page. **No build is known to be safe to flash** (read [TESTING.md](TESTING.m
 6. **Flash**: tick that you've read the risks, and that you can open
    the case and recover the radio with the ROM rescue mode; press Flash, pick the cable's port, then switch the radio on with **PTT-A** + `=` held. If an update
    stops part-way: switch the radio off and on with no keys and press Flash again; the loader carries on.
+   **Loader speed** there is the rate the update loader writes the flash at: it starts on 19200 (the rate that worked
+   every time on a radio), 9600 is the slowest and safest, and 38400 is the rate the loader gave up at on one cable
+   ([UPDATE-MODE.md](UPDATE-MODE.md)). A resumed update goes at 9600 by itself. Under it, **"use that speed for the
+   radio's own first stage too"** asks the radio for that rate before it reads the image: at 9600 each answer takes almost
+   the radio's whole time-out, and an NRFB radio stalled exactly there with nothing written (2026-12-05, UPDATE-MODE.md).
 
 ## What the site holds, and what it doesn't
 
@@ -81,7 +86,7 @@ python -m http.server 8770 -d build/site                   # then open http://12
 | `python tests/web_make_host.py` | at every commit that changed the Makefile or `features.mk`: make.js's commands equal `make -n -B`'s for 4 switch sets, and features.js reads `features.mk` as `mksite.py` does |
 | `python tests/web_build_host.py --toolchain build/llvm-release/bin --wsl [--commit SHA ...]` | `firmware.bin` built with `llvm.wasm` (in Node) is byte for byte the native build of that commit (a `git archive`), 3 switch sets, and NRFB |
 | `python tests/web_ufw_host.py` | the JS `.ufw` equals `tools/mkufw.py`'s byte for byte, passes `tools/ufwcheck.py`, for both kinds; the other kind's stock file, patch, app and whole `.ufw`, and an app without update mode, are refused (`make` and `make nrfb` first) |
-| `python tests/web_flasher_host.py` | the JS flasher against the emulated radio of `tools/uv5r_flasher.py`: a whole update, and a power cut at 50 % then resumed |
+| `python tests/web_flasher_host.py` | the JS flasher against the emulated radio of `tools/uv5r_flasher.py`: a whole update, and a power cut at 50 % then resumed. `python tests/flasher_guard.py` also reads the page: the loader-speed selector's rates, the rate it starts on and `flasher.js`'s fallback must agree with `tools/uv5r_flasher.py`'s `LOADER_BAUD` |
 
 **On a radio (Sean, 2026-11-27):** the page flashed one NRF radio from stock to our firmware over the K1
 cable (Chrome, Web Serial). One radio, one update: that says the page's update session works, not that any build

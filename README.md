@@ -119,7 +119,8 @@ rescue route. Then either:
   the firmware in your browser with the switches you pick, fetches the stock file and MM9PDY's loader patch itself,
   checks everything and flashes over the K1 cable. How it works: [docs/WEB-FLASHER.md](docs/WEB-FLASHER.md).
 - **Your own build**: [docs/BUILDING.md](docs/BUILDING.md) has every step, from the tools to a file on the radio. In
-  short, after the one-time set-up: `make ufw TOOLCHAIN=<pi32v2-llvm>/bin`.
+  short, after the one-time set-up: `make ufw TOOLCHAIN=<pi32v2-llvm>/bin`. In a container instead of installing
+  Python, Node and gcc by hand: [docs/CONTAINER.md](docs/CONTAINER.md).
 
 A release tag (`v1.0.21`) makes a draft GitHub release with `firmware.bin` for a few switch sets, never a `.ufw` (that
 would hold Baofeng's loader); `tools/mkufw.py` or the web flasher combines one with your own stock file.
@@ -159,6 +160,7 @@ Folder rules, naming and how assets are stored: **[docs/LAYOUT.md](docs/LAYOUT.m
 | [TESTING](docs/TESTING.md) | Flashing a radio safely, crashes, and getting back to stock |
 | [DUMP](docs/DUMP.md) | A full backup of your radio (flash dump) before you flash anything, step by step |
 | [BUILDING](docs/BUILDING.md) | Building the firmware and putting it on a radio: tools, commands, feature switches |
+| [CONTAINER](docs/CONTAINER.md) | The tools and tests in a container: build it, run the checks, fetch the compiler |
 | [WEB-FLASHER](docs/WEB-FLASHER.md) | The web builder and flasher: use, what the site holds, tests |
 | [MAKE-APPS](docs/MAKE-APPS.md) | Make your own app on the web page and install it |
 | [BLUETOOTH](docs/BLUETOOTH.md) | Bluetooth: the apps, CHIRP over Bluetooth, pairing, how the BLE backend works |

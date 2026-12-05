@@ -28,6 +28,21 @@ Still open:
 2. **Retries.** The time-out flag collects about a third of the replies, a 1 s backstop the rest.
 3. **A loader that resets mid-update**: stock's app resumes it at power-on (the record at `0xFDF00`), ours doesn't; update mode again recovers it.
 4. **The official Baofeng updater** against our update mode: not tried.
+5. **A page session stalled where the CLI's completed** (2026-12-05, an NRFB radio, our own update mode in place). The page's log
+   of the radio's debug frames (cmd 0x7F) shows it plainly: **step 4** (reading the loader), last asked `0x7EE20` — the final
+   288-byte chunk — with 3 retries on it, 17,749 bytes received, 42 frames sent, then nothing. So it never reached step 5 (the
+   loader's CRC check) or 6 (the store): the radio was waiting for **the last chunk** and never accepted an answer, then reset
+   instead of reporting `ERR 87`. Two things were wrong on our side and are fixed: the page **closed and reopened the serial port
+   at the hand-over** even when the loader's rate was already in use, throwing away whatever came in during the reload (the CLI
+   never did), and the core's flash work (16 sector erases, 15,648 bytes programmed, the read-back) **never fed the bootloader's
+   watchdog** — `port_flash_*` and `port_write` now clear it, since the store is one to two seconds of flash work with the
+   watchdog running. `WebSerialLink.write()` also waits for the bytes to be sent, as pyserial's `flush()` does. Still to tell
+   apart on the next radio run: if the screen shows `ERR 87` the radio handled the time-out and the page lost its result frame;
+   if the screen just goes back to the app, the radio reset before reporting.
+6. **A radio's update mode keeps the rate it was given** (2026-12-05): after an attempt was cut off at 19200 the radio stayed on
+   `UPDATE...` at 19200, and pinging at 9600 (what a session starts on) heard nothing, so it looked dead. Both tools now ping
+   at 9600, 19200, 38400, 57600 and 115200 and take the rate that answers as the radio's current one; pinging at 9600 alone
+   is not enough. Power-cycling the radio also puts it back to 9600.
 
 ## The loader store in stock
 

@@ -25,6 +25,7 @@ Everything that runs on the radio is under `src/`. Everything else is a tool, a 
 | `tools/` | PC tools: unpack, build, check and flash images, the disassembler, the lifter (`tools/lift/`), the asset generator |
 | `emu/` | The emulator: our image and the stock app |
 | `tests/` | PC tests (`*_host.py`, `ui_preview.py`, `flasher_guard.py`) and small programs for a radio (`tests/radio/`) |
+| `container/` | The container for the PC side: `Dockerfile`, `target.sh` for the compiler and the other pinned pieces, and `serve.sh` with `mksite-partial.py` and `get-toolchain.sh` to see and build on the page in a browser ([CONTAINER](CONTAINER.md)). `compose.yaml` and `.dockerignore` sit at the top for it |
 | `docs/` | Documents |
 | `build/`, `firmware/` | Local only, git-ignored: build output, the stock files and your radio's backups. Never commit them |
 

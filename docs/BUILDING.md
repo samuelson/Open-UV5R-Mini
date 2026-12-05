@@ -14,6 +14,9 @@ Check which kind your radio is first (README, "Which radio").
 | pi32v2-llvm | the compiler for the radio's CPU | [releases](https://github.com/jvitkauskas/pi32v2-llvm/releases) (Windows x64); unzip, e.g. to `E:\toolchains\pi32v2-llvm` |
 | a host gcc (optional) | `make check` and the PC tests | MSYS2: `pacman -S mingw-w64-x86_64-gcc` |
 
+**In a container instead** (Linux images: the tools, the tests and building, not the flashing): [CONTAINER.md](CONTAINER.md).
+Nothing to install, and `container/target.sh` fetches the compiler at the version the CI uses.
+
 ## 2. Get the stock files (once)
 
 Two files go in `firmware/` (git never stores them):
@@ -80,8 +83,9 @@ power-on: `5RMINI NRFB`). It needs `firmware/stock-nrfb-v0.04.ufw` and MM9PDY's 
 writes `build/open-uv5r-mini-nrfb.ufw` (`make nrfb`: only `build/fw/firmware-nrfb.bin`). There is one codebase,
 compiled once; the linker picks `src/variant/nrf.c` or `src/variant/nrfb.c`, which hold all that differs
 (`src/variant.h`).
-**It has run on one NRFB radio**: someone flashed it from the web page, and it starts with its calibration read ([issue 1](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/1), 2026-12-03). Nobody on this project has one. The web page builds and flashes both
-kinds; `tools/uv5r_flasher.py` stays NRF-only and refuses it. Never put an NRFB file on an NRF radio or the other way round.
+**It has run on one NRFB radio**: someone flashed it from the web page, and it starts with its calibration read ([issue 1](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/1), 2026-12-03). Nobody on this project has one. The web page and `tools/uv5r_flasher.py`
+build and flash both kinds (the flasher takes the kind from your stock file; `--radio nrfb` says so outright); a file
+of one kind never passes their checks. Never put an NRFB file on an NRF radio or the other way round.
 
 ## 5. Choose features (optional)
 
@@ -149,14 +153,36 @@ over Web Serial (Chrome or Edge), with the same checks as below.
 python tools/uv5r_flasher.py
 ```
 
-In the window pick **From file**, choose `build/open-uv5r-mini.ufw`, pick the port, and press **Flash**. Then
+In the window pick **From file**, choose `build/open-uv5r-mini.ufw` (`build/open-uv5r-mini-nrfb.ufw` for an NRFB
+radio), pick the port, and press **Flash**. Then
 switch the radio off, hold **PTT-A** and **=** and switch it on; let go at `UPDATE...`. With our firmware already
 on the radio this is the same. **Stock** in the window puts the stock firmware back the same way. Loader speed
-19200 worked every time; 115200 is not confirmed. If an update stops part-way: take the battery out,
+19200 worked every time (the window, `--loader-baud` and the page's selector start there); 38400 the loader gave up
+at on one cable, 115200 is not confirmed, 9600 is slowest and safest. If an update stops part-way: take the battery out,
 put it back, switch on with **no keys** (the screen stays dark), and press Flash again; it carries on at 9600.
-
-Without the window: `python tools/uv5r_flasher.py --cli --port COM5 --firmware build/open-uv5r-mini.ufw`.
 Every run writes a byte log to `build/flash-logs/`.
+
+Without the window, for either kind of radio (the kind follows your stock file):
+
+```
+python tools/uv5r_flasher.py --cli --port COM5 --firmware build/open-uv5r-mini.ufw
+python tools/uv5r_flasher.py --cli --stock firmware/stock-nrfb-v0.04.ufw \
+    --firmware build/open-uv5r-mini-nrfb.ufw --loader-baud 19200 --port COM5
+```
+
+`--radio nrf|nrfb` says which kind you have if you want to be sure (it is read from the stock file's SHA-256 and the
+wrong one is refused); `--port emu` flashes the built-in emulated radio instead, so the whole update can be
+rehearsed on the PC (`--cut 40` cuts its power 40 % into the write to try the resume). A file of the other kind never
+passes the checks (the app window, the loader, the update mode's own write windows and the kind in the app area's
+directory are all checked against your stock file).
+
+The radio's own stage runs at 9600; `--app-baud 19200` halves the time it spends fetching the image (the page's "same
+speed for the first stage" tick does the same). That takes two frames: a different rate is only set and echoed, the
+current one starts the read ([UPDATE-MODE.md](UPDATE-MODE.md)).
+
+Stock back from the command line is the to-stock patch itself, which keeps Baofeng's own update mode:
+`--firmware firmware/uv5rmini-fw-to-stock-nrf-v0.27-hw1.7-1.1.0.patch.json` (or the NRFB 1.0.0 one); the window's
+**Stock** does that for you.
 
 **Rescue route** (case open, ESP32 wiring; [TESTING.md](TESTING.md)): `make flashimg ...` as above, then write `build/open-uv5r-mini-flash.bin` with
 jl-uboot-tool. Make it again after every build.

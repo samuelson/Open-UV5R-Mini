@@ -17,6 +17,7 @@
 #include "driver/flash.h"
 #include "driver/gpio.h"
 #include "driver/uart.h"
+#include "driver/system.h"
 #include "driver/st7735s.h"
 #include "ui/helper.h"
 #include "board.h"
@@ -124,12 +125,14 @@ static int port_read(uint8_t *buf, int max, uint32_t timeout_ms)
 static void port_write(const uint8_t *buf, int len)
 {
 	s_tx_frames++;
+	SYSTEM_WatchdogClear();     /* the bootloader's watchdog runs through all of this (see port_handover) */
 	UART_Send(buf, (uint32_t)len);
 }
 static void port_baud(uint32_t baud) { UART_SetBaud(baud); }
 
 static int port_flash_read(uint32_t addr, uint8_t *buf, uint32_t len)
 {
+	SYSTEM_WatchdogClear();      /* the bootloader's watchdog runs through all of this (see port_handover) */
 	return FLASH_Read(addr, buf, len) == FLASH_OK ? 0 : -1;
 }
 
@@ -137,6 +140,7 @@ static int port_flash_erase_4k(uint32_t addr)
 {
 	if (addr < UPDATE_STORE_LO || addr >= UPDATE_VM_END || (addr & 0xFFFu))
 		return -1;               /* only ever the free top of the settings area */
+	SYSTEM_WatchdogClear();
 	return FLASH_Erase4K(addr) == FLASH_OK ? 0 : -1;
 }
 
@@ -144,6 +148,7 @@ static int port_flash_program(uint32_t addr, const uint8_t *buf, uint32_t len)
 {
 	if (addr < UPDATE_STORE_LO || addr + len > UPDATE_VM_END || (addr & 0xFFu) + len > 0x100u)
 		return -1;
+	SYSTEM_WatchdogClear();
 	return FLASH_Program(addr, buf, len) == FLASH_OK ? 0 : -1;
 }
 

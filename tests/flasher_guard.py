@@ -5,11 +5,15 @@
 
 Checks that the marker of each kind of radio (src/variant/*.c) names exactly the windows src/driver/flash.c may write
 with that kind's values, that the guard accepts it only with the rescue warning, refuses markers that reach into VM
-or the rest of PRCT, and refuses an app with neither marker nor the stock update mode. With your own stock file in firmware/, it
+or the rest of PRCT, and refuses an app with neither marker nor the stock update mode. Also that the flasher's two
+kinds (KINDS: stock file, app windows, loaders, the update mode's windows, VM address) agree with web/lib/ufw.js's,
+that an image's kind is read from its app area's directory, and that the page's loader-speed selector, its starting
+rate, web/lib/flasher.js's fallback and this tool's LOADER_BAUD agree. With your own stock file in firmware/, it
 also checks that the stock app passes as the stock update mode and that a change in its update code is caught.
 """
 import os
 import re
+import struct
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -53,7 +57,68 @@ def main():
         mwins = sorted(tuple(int(x, 16) for x in s.split('-')) for s in spec.split(',') if s)
         check(mwins == [core, (want[1] - 0x4000, want[1])], '%s: marker windows = WRITABLE: %s' % (kind_, spec))
     marker = markers['nrf']
-    check(F.update_mode_status(markers['nrfb'], None)[0] == 'none', "this (NRF) flasher refuses NRFB's marker")
+    check(F.update_mode_status(markers['nrfb'], None)[0] == 'none', "the NRF windows refuse NRFB's marker")
+    check(F.update_mode_status(marker, None, kind='nrfb')[0] == 'none', "the NRFB windows refuse NRF's marker")
+    check(F.update_mode_status(markers['nrfb'], None, kind='nrfb')[0] == 'ours',
+          "the NRFB windows accept NRFB's marker")
+
+    # The two kinds: tools/uv5r_flasher.py and web/lib/ufw.js must check an image the same way, and the kind of a
+    # flash.bin is read from its app area's directory (tools/mkufw.py base_vm, web/lib/ufw.js baseKind).
+    js = open(os.path.join(ROOT, 'web', 'lib', 'ufw.js'), encoding='utf-8').read()
+    for k, K in F.KINDS.items():
+        blk = re.search(r'\n  %s: \{(.*?)\n  \},' % k, js, re.S)
+        check(blk is not None, 'web/lib/ufw.js: the %s kind' % k)
+        if blk is None:
+            continue
+        b = blk.group(1)
+
+        def pairs(what):
+            m = re.search(what + r': \[\[.*?\]\]', b)
+            return sorted(tuple(int(x, 16) for x in a.split(', '))
+                          for a in re.findall(r'\[([^\[\]]+)\]', m.group(0))) if m else None
+        check(pairs('windows') == sorted(K['windows']), '%s: the app windows, tool and page' % k)
+        check(pairs('writes') == sorted(K['writes']), "%s: the update mode's windows, tool and page" % k)
+        vm = re.search(r'vm: (0x[0-9A-Fa-f]+)', b)
+        sha = re.search(r"stockSha: '([0-9a-f]{64})'", b)
+        base = re.search(r"base: '([^']+)'", b)
+        check(vm is not None and int(vm.group(1), 16) == K['vm'], '%s: the VM address, tool and page' % k)
+        check(sha is not None and sha.group(1) == K['stockSha'], '%s: the pinned stock file, tool and page' % k)
+        check(base is not None and base.group(1) == K['base'], '%s: the patch base, tool and page' % k)
+        check(sorted(re.findall(r"'([0-9a-f]{64})':", b)) == sorted(K['loaders']),
+              '%s: the pinned loaders, tool and page' % k)
+
+        area = bytearray(0x400)                             # an app area's directory, the way mkufw writes one
+        area[0x40 + 16:0x40 + 19] = b'VM\0'
+        struct.pack_into('<I', area, 0x40 + 4, K['vm'])
+        flash = bytearray(0x7B000)
+        flash[F.APP_AREA:F.APP_AREA + 0x400] = F.app_area_crypt(bytes(area), 0)
+        check(F.kind_of_flash(bytes(flash)) == k, '%s: a flash.bin of this kind is read as %s' % (k, K['label']))
+    check(F.kind_of_flash(bytes(0x7B000)) is None, 'a flash.bin with no app area directory: no kind')
+
+    # The loader's speed: the page's selector, the rate it starts on, the JS fallback and the Python tool's default
+    # must agree (an update that stops part-way is usually this: docs/UPDATE-MODE.md)
+    html = open(os.path.join(ROOT, 'web', 'flash.html'), encoding='utf-8').read()
+    page = open(os.path.join(ROOT, 'web', 'app.js'), encoding='utf-8').read()
+    jsfl = open(os.path.join(ROOT, 'web', 'lib', 'flasher.js'), encoding='utf-8').read()
+    sel = re.search(r'<select id="loader-baud"[^>]*>(.*?)</select>', html, re.S)
+    check(sel is not None, 'web/flash.html: a loader-speed selector')
+    rates = [int(x) for x in re.findall(r'<option value="(\d+)"', sel.group(1))] if sel else []
+    check(rates == sorted(set(rates)) and (not rates or 9600 <= rates[0] and rates[-1] <= 115200),
+          'its rates: %s' % ', '.join(str(r) for r in rates))
+    start = re.search(r'<option value="(\d+)" selected>', sel.group(1)) if sel else None
+    check(start is not None and int(start.group(1)) == F.LOADER_BAUD,
+          'it starts on the tool\'s LOADER_BAUD (%d)' % F.LOADER_BAUD)
+    dflt = re.search(r'opts\.loaderBaud \?\? (\d+)', jsfl)
+    check(dflt is not None and int(dflt.group(1)) == F.LOADER_BAUD,
+          'web/lib/flasher.js falls back to the same rate (%s)' % (dflt.group(1) if dflt else 'none found'))
+    i = page.find('flashRadio(link, state.img')
+    check(i >= 0 and "$('loader-baud')" in page and 'loaderBaud' in page[i:i + 500],
+          'web/app.js reads the selector and passes the rate to flashRadio')
+    # the radio's own first stage: the checkbox, and app.js passing it (9600 is where its reads time out)
+    check(re.search(r'<input type="checkbox" id="app-baud"', html) is not None,
+          'web/flash.html: "same speed for the first stage"')
+    check("$('app-baud').checked" in page and 'appBaud' in page[i:i + 500],
+          'web/app.js passes appBaud to flashRadio')
 
     app = b'\0' * 64 + marker + b'\0' * 64
     kind, detail = F.update_mode_status(app, None)
