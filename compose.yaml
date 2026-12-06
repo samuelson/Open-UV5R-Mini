@@ -1,0 +1,25 @@
+# The PC side of the project in a container: docs/CONTAINER.md.
+#
+#   docker compose run --rm pc make check
+#   docker compose run --rm pc python tests/flasher_guard.py
+#   docker compose run --rm pc                 # a shell in your clone
+#
+# A radio on a USB serial cable, on a Linux host: uncomment devices and set your port.
+services:
+  pc:
+    build:
+      context: .
+      dockerfile: container/Dockerfile
+    image: open-uv5r-mini
+    working_dir: /w
+    volumes:
+      - .:/w                       # your clone; nothing of it is in the image
+      - deps:/home/node/deps       # container/target.sh fetches the compiler and the ISA here, once
+    # devices:
+    #   - /dev/ttyUSB0:/dev/ttyUSB0
+    stdin_open: true
+    tty: true
+    command: bash -l
+
+volumes:
+  deps:

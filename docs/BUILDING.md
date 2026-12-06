@@ -14,6 +14,9 @@ Check which kind your radio is first (README, "Which radio").
 | pi32v2-llvm | the compiler for the radio's CPU | [releases](https://github.com/jvitkauskas/pi32v2-llvm/releases) (Windows x64); unzip, e.g. to `E:\toolchains\pi32v2-llvm` |
 | a host gcc (optional) | `make check` and the PC tests | MSYS2: `pacman -S mingw-w64-x86_64-gcc` |
 
+**In a container instead** (Linux images: the tools, the tests and building, not the flashing): [CONTAINER.md](CONTAINER.md).
+Nothing to install, and `container/target.sh` fetches the compiler at the version the CI uses.
+
 ## 2. Get the stock files (once)
 
 Two files go in `firmware/` (git never stores them):
