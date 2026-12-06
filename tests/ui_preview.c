@@ -535,32 +535,8 @@ int main(int argc, char **argv)
 		snprintf(path, sizeof path, "%s/app_snake.ppm", dir);
 		dump(path);
 
-		/* the newer apps, the real files */
-		{
-			static const struct { const AppDef_t *a; const char *file; int ticks; KEY_Code_t keys[8]; } APP[] = {
-				{ &APP_WATERFALL, "waterfall", 1100, { KEY_INVALID } },
-				{ &APP_FREQLIST, "freqlist", 1, { KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_INVALID } },
-				{ &APP_MARINE, "marine", 1, { KEY_INVALID } },
-				{ &APP_TIMER, "timer", 2, { KEY_EQUALS, KEY_MENU, KEY_INVALID } },
-				{ &APP_HAMREF, "hamref", 1, { KEY_2, KEY_INVALID } },
-			};
-			gVfo.freq = 14652000u;
-			for (unsigned i = 0; i < sizeof APP / sizeof APP[0]; i++) {
-				APP[i].a->enter();
-				APP[i].a->tick(true);
-				for (int t = 0; t < APP[i].ticks; t++) {
-					if (t == 0)
-						for (int n = 0; APP[i].keys[n] != KEY_INVALID; n++)
-							APP[i].a->key(APP[i].keys[n]);
-					gAppsUptimeMs += 10u;
-					APP[i].a->tick(false);
-				}
-				APP[i].a->tick(true);     /* drawn again whole (back from the help page) */
-				APP[i].a->leave();
-				snprintf(path, sizeof path, "%s/app_%s.ppm", dir, APP[i].file);
-				dump(path);
-			}
-		}
+		/* WATERFALL, FREQ LIST, MARINE, TIMER and HAM REF are apps of UV-5R-Mini-Apps since 1.0.18 (commit 67eae4d took
+		 * their sources out of this repo), so this preview has no scenes for them. */
 
 		/* FREQ COPY, as app/fcopy.c lays it out, a radio caught */
 		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
