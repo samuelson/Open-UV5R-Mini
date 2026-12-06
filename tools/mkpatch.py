@@ -184,7 +184,8 @@ def make(old, new, full=False):
     if len(data) > STAGE_LEN:
         data = deflate_hard(steps(old, new, idx, change)) or data
     if len(data) > STAGE_LEN:
-        raise SystemExit('the patch is too big (%d bytes): a full cable update is needed' % len(data))
+        raise SystemExit('the patch is too big (%d bytes; the stage holds %d): give --from <the firmware.bin the radio '
+                         'runs now>, so that only the changes go, or do a full cable update' % (len(data), STAGE_LEN))
     return data, {'len': len(data), 'crc': zlib.crc32(data), 'old': sector_sum(old), 'new': sector_sum(new),
                   'steps': len(change), 'kind': hn['kind'], 'layout': hn['layout'], 'build': hn['build']}
 

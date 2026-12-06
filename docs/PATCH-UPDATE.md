@@ -86,7 +86,7 @@ the big slot while no patch needs it. An app can run from any of them.
 - Apps built before 1.0.19 have no list and run only where they were linked. Installing one again from the Apps page makes it movable.
 - `@shelf` says `cache=1`.
 
-**A whole system must fit the stage.** A system patch that can't build on the radio's old system carries all of it, deflated. In 1.0.19 that grew past the 140 KB stage, so TASK MANAGER became a module of the main flash (`app/taskman.c`, id 40; its system part is `app/tasksys.c`) and more files are built with `-Oz` (the Makefile's `SMALL`). `tests/updater_host.py` checks it.
+**A whole system must fit the stage.** A system patch that can't build on the radio's old system carries all of it, deflated. In 1.0.19 that grew past the 140 KB stage, so TASK MANAGER became a module of the main flash (`app/taskman.c`, id 40; its system part is `app/tasksys.c`) and more files are built with `-Oz` (the Makefile's `SMALL`). `tests/updater_host.py` checks it. It went past the stage again on 2026-12-05 (143 685 bytes), so a system update in parts needs `--from` the image the radio runs until the system is smaller (or the stage bigger).
 
 ### The interface between system and apps
 
@@ -141,8 +141,11 @@ A new system that starts and then crashes: hold PTT-A + `=` at power-on and do a
 ## The patch
 
 Raw deflate, 8 KB window (`src/patch/patch.h`). Steps, one sector each: new bytes, copies from the old system, and
-copies with differences (most calls only shift a little). Copies may only read sectors not replaced yet. The whole
-system without the old one is about 131 KB, which fits the stage.
+copies with differences (most calls only shift a little). Copies may only read sectors not replaced yet. **The whole
+system without the old one no longer fits the stage:** on 2026-12-05 it was 143 685 bytes against the stage's 143 360,
+so a system can be updated in parts only with `--from` the image the radio runs (about 7 KB for the menu change of
+that day). Without it: a full cable update, or first bring the system back under the stage (it was 131 KB in 1.0.19).
+`tools/mkpatch.py` says which of the two is needed.
 
 | Change (real builds, PC) | Size |
 | --- | --- |

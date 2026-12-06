@@ -194,16 +194,20 @@ def update(link, image, old_image=None, want_system=True, only=None, out=print, 
     if not mods and not system:
         out('Up to date.')
         return False
-    ask(link, system, mods, h['build'][:20], out=out)
-    if system:
+    patch = i = None
+    if system:                               # made before the question: it may be too big to go at all
         old = P.system_of(old_image) if old_image else None
         if old and P.sector_sum(old) == have['sum']:
-            data, i = P.make(old, new)
+            patch, i = P.make(old, new)
         else:
-            data, i = P.make(bytes(b ^ 1 if k % P.SECTOR >= 64 else b for k, b in enumerate(new)), new, True)
+            if old:
+                out('--from is not the image the radio runs (its sum is %08X): the whole system goes' % have['sum'])
+            patch, i = P.make(bytes(b ^ 1 if k % P.SECTOR >= 64 else b for k, b in enumerate(new)), new, True)
             i['old'] = have['sum']
-        out('System: %d bytes' % len(data))
-        put_system(link, data, i, progress)
+    ask(link, system, mods, h['build'][:20], out=out)
+    if system:
+        out('System: %d bytes' % len(patch))
+        put_system(link, patch, i, progress)
     for x in way:
         cmd(link, 'rm %X' % x['at'])         # it comes back at its new place
     for m in mods:
