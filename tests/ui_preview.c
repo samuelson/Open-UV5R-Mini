@@ -303,6 +303,41 @@ int main(int argc, char **argv)
 		UI_MenuDraw(&m, true);
 		snprintf(path, sizeof path, "%s/menu.ppm", dir);
 		dump(path);
+		{                                           /* a page paints over the page before it, like one drawn from scratch */
+			static uint16_t keep[LCD_HEIGHT][LCD_WIDTH];
+			UiMenu_t u = m;
+			u.title = "SYSTEM";
+			u.count = 9;
+			u.sel = 1;
+			u.value = "ON";
+			for (int r = 0; r < UI_MENU_ROWS; r++) {
+				u.name[r] = SYS[r];
+				u.num[r] = (uint8_t)(46 + r);
+				u.right[r] = 0;
+			}
+			UI_MenuDraw(&u, true);
+			memcpy(keep, fb, sizeof fb);
+			memset(fb, 0xAA, sizeof fb);
+			UI_MenuDraw(&u, true);
+			if (memcmp(keep, fb, sizeof fb)) {
+				printf("FAIL: a menu page leaves something of the page before it\n");
+				return 1;
+			}
+			UI_MenuDraw(&m, true);                  /* back to the scene the next checks expect */
+			u.top = 2;                              /* a row scrolled past: the rows move up, nothing is cleared */
+			u.sel = 4;
+			for (int r = 0; r < UI_MENU_ROWS; r++)
+				u.num[r] = (uint8_t)(48 + r);
+			memset(fb, 0, sizeof fb);
+			UI_MenuDraw(&u, true);
+			memcpy(keep, fb, sizeof fb);
+			UI_MenuDraw(&u, false);
+			if (memcmp(keep, fb, sizeof fb)) {
+				printf("FAIL: a menu scrolled a row leaves something behind\n");
+				return 1;
+			}
+			UI_MenuDraw(&m, true);
+		}
 
 		memset(&m, 0, sizeof m);                    /* an app's row: its version, then asked whether to delete it */
 		m.title = "APPS";
@@ -378,6 +413,22 @@ int main(int argc, char **argv)
 		UI_MenuDraw(&m, true);
 		snprintf(path, sizeof path, "%s/menu_hidden.ppm", dir);
 		dump(path);
+		{                                           /* a key draws only what changed, and that is the same screen */
+			static uint16_t keep[LCD_HEIGHT][LCD_WIDTH];
+			UiMenu_t n = m;
+			UI_MenuDraw(&n, true);                  /* the page as it is, whole */
+			n.sel = 12;                             /* the selection moved, its value with it */
+			n.value = "OFF";
+			UI_MenuDraw(&n, false);
+			memcpy(keep, fb, sizeof fb);
+			memset(fb, 0xAA, sizeof fb);
+			UI_MenuDraw(&n, true);
+			if (memcmp(keep, fb, sizeof fb)) {
+				printf("FAIL: the menu's changes are not the same screen as the whole page\n");
+				return 1;
+			}
+			UI_MenuDraw(&m, true);
+		}
 	}
 
 	/* the apps (src/ui/screen_apps.c), with made-up readings */
