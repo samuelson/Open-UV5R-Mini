@@ -20,7 +20,7 @@ What nobody has tried on a radio yet is listed in [testing.md](../testing.md).
 | Way | For | How |
 | --- | --- | --- |
 | Web flasher | most people | <https://megathelegend.github.io/Open-UV5R-Mini/flash.html>, Chrome or Edge ([WEB-FLASHER.md](WEB-FLASHER.md)) |
-| `tools/uv5r_flasher.py` | your own build, NRF only | [BUILDING.md](BUILDING.md), section 6. Has an emulated radio to practise on |
+| `tools/uv5r_flasher.py` | your own build, either kind | [BUILDING.md](BUILDING.md), section 6. Has an emulated radio to practise on |
 | Apps page | a radio that already runs our firmware (1.0.3 or newer) | apps and system updates over the cable or Bluetooth ([PATCH-UPDATE.md](PATCH-UPDATE.md)) |
 | Rescue route | a radio that doesn't start | below |
 

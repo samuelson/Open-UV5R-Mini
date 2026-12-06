@@ -29,7 +29,11 @@ SETS = [
 
 def unpack(sha, dest):
     data = subprocess.run(['git', 'archive', sha], cwd=ROOT, capture_output=True, check=True).stdout
-    tarfile.open(fileobj=io.BytesIO(data)).extractall(dest, filter='data')
+    tar = tarfile.open(fileobj=io.BytesIO(data))
+    if sys.version_info >= (3, 12):
+        tar.extractall(dest, filter='data')     # 3.12's safe filter; before 3.12 it doesn't exist (the docs say 3.10+)
+    else:
+        tar.extractall(dest)                     # this repo's own archive, made here by git
     os.makedirs(os.path.join(dest, 'build', 'sdk'))
     for n in ('cpu.a', 'media.a', 'btctrler.a'):
         shutil.copy(os.path.join(ROOT, 'build', 'sdk', n), os.path.join(dest, 'build', 'sdk', n))

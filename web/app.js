@@ -448,8 +448,11 @@ $('b-flash').addEventListener('click', async () => {
     const port = await navigator.serial.requestPort();
     link = new WebSerialLink(port);
     await link.open(APP_BAUD);
+    const loaderBaud = +$('loader-baud').value || 19200;   // what the loader is asked for (flash.html)
+    const appBaud = $('app-baud').checked ? loaderBaud : APP_BAUD;   // the radio's own stage: 9600 unless asked
+    log(`Loader speed ${loaderBaud}; the radio's own first stage at ${appBaud}.`);
     const [ok, text] = await flashRadio(link, state.img, {
-      log, progress: p => { $('progress').value = p; }, cancelled: () => state.cancel,
+      log, loaderBaud, appBaud, progress: p => { $('progress').value = p; }, cancelled: () => state.cancel,
       trace: l => state.trace.push(l),
     });
     log((ok ? 'OK: ' : 'NOT DONE: ') + text);
@@ -515,6 +518,8 @@ function refresh() {
   $('b-dl-ufw').disabled = !state.img || state.source !== 'build';
   $('b-flash').disabled = !flashAllowed();
   $('b-cancel').disabled = !state.flashing;
+  $('loader-baud').disabled = state.flashing;
+  $('app-baud').disabled = state.flashing;
   $('b-dl-trace').disabled = !state.trace.length;
   const s = $('serial-msg');
   if (!('serial' in navigator)) msg(s, 'This browser has no Web Serial: flashing needs Chrome or Edge on a desktop computer. You can still build and download the .ufw.', 'bad');
